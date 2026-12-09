@@ -1,5 +1,7 @@
 # Git Sync Checker (GSC)
 
+Updated: 2026-12-09 1222 CST
+
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
 
 ![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
@@ -9,6 +11,7 @@ A PyQt6 desktop application that monitors whether your local git repositories ar
 ## Features
 
 - **Multi-repo monitoring** — track any number of local git repositories from a single window
+- **Most-recently-active list** — by default the list builds itself from the 15 most recently active repos under `~/Projects` (count and folders configurable)
 - **Color-coded status** — instantly see which repos are synced, ahead, behind, or diverged
 - **One-click sync** — pull behind repos with a single button press (`git pull --ff-only`)
 - **Dirty tree handling** — detects uncommitted changes and offers Stash → Pull → Restore workflow
@@ -79,11 +82,19 @@ python git_sync_checker.py        # from source
 git-sync-checker                  # compiled binary
 ```
 
+### Which projects are shown
+
+*New in v0.7.0.*
+
+By default (**Most recently active** mode) GSC scans `~/Projects` for git repos that have a remote and shows the 15 most recently active, newest first. A repo's activity is the newest commit across its local branches and remote-tracking refs, and, when the GitHub CLI (`gh`) is available, its last GitHub push, so work pushed from another machine surfaces here too. The list is rebuilt on launch and on every refresh. Hover a project name to see its path and last-activity time.
+
+Change the number of projects, the scan folders, or switch to a hand-maintained **Manual list** in **Edit > Preferences**.
+
 ### Adding and removing projects
 
-- Click **Add Project** and select any local git repository directory.
-- Click **Remove** on a project row to stop tracking it.
-- Projects are stored in `config.json` alongside the application.
+- **Most recently active mode:** **Add Project** pins a repo (shown with 📌) so it always appears. **Remove** hides a repo from the list even when it is active; unhide removed repos in Preferences.
+- **Manual list mode:** **Add Project** adds a repo to the list and **Remove** takes it off.
+- Projects, pins and hidden repos are stored in `config.json` alongside the application.
 
 ### Syncing a behind repo
 
@@ -127,7 +138,7 @@ Use **Refresh** inside the dialog to re-query git without closing it.
 ### Menu bar
 
 - **File** — Exit
-- **Edit** — Preferences (auto-refresh interval, auto-check on launch, theme)
+- **Edit** — Add Project, Scan GitHub for New Projects, Preferences (auto-refresh interval, auto-check on launch, theme, project list mode, number of recent projects, scan folders, GitHub activity, unhide removed projects)
 - **View** — Zoom In, Zoom Out, Reset Zoom
 - **Help** — Changelog, User Guide, About
 
@@ -135,8 +146,10 @@ Use **Refresh** inside the dialog to re-query git without closing it.
 
 All settings are stored in `config.json` in the application directory:
 
-- **projects** — list of tracked repository paths
-- **preferences** — auto-refresh interval (minutes, 0 = off), auto-check on launch, theme name
+- **projects** — tracked repository paths for Manual list mode
+- **pinned_projects** — repos always shown in Most recently active mode
+- **hidden_projects** — repos removed from the Most recently active list
+- **preferences** — auto-refresh interval (minutes, 0 = off), auto-check on launch, theme name, `project_list_mode` (`recent` or `manual`), `recent_project_count` (default 15), `scan_roots` (default `["~/Projects"]`), `use_github_activity`
 
 Zoom level is stored separately via Qt's `QSettings`.
 

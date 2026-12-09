@@ -19,7 +19,7 @@ from pyqt_app_info import AppIdentity, gather_info
 from pyqt_app_info.qt import AboutDialog
 from theme_manager import get_theme_registry, get_fusion_palette
 
-__version__ = "0.6.4"
+__version__ = "0.7.0"
 
 
 if getattr(sys, 'frozen', False):
@@ -78,8 +78,7 @@ def load_projects():
     with open(CONFIG_FILE, "r") as f:
         data = json.load(f)
         paths = [os.path.expanduser(p) for p in data.get("projects", [])]
-        names = [os.path.basename(p) for p in paths]
-        return paths, names
+        return paths, _unique_names(paths)
 
 def save_projects(paths):
     data = {}
@@ -92,7 +91,17 @@ def save_projects(paths):
         json.dump(data, f, indent=4)
 
 
-_DEFAULT_PREFS = {"auto_refresh_interval": 0, "auto_check_on_launch": True, "theme": "dark"}
+_DEFAULT_PREFS = {
+    "auto_refresh_interval": 0,
+    "auto_check_on_launch": True,
+    "theme": "dark",
+    # "recent": build the list from the most recently active repos under scan_roots.
+    # "manual": use the hand-maintained "projects" list in config.json.
+    "project_list_mode": "recent",
+    "recent_project_count": 15,
+    "scan_roots": ["~/Projects"],
+    "use_github_activity": True,
+}
 
 
 def load_preferences():
@@ -149,7 +158,167 @@ def save_window_geometry(key, geom):
         json.dump(data, f, indent=4)
 
 
+def _load_path_list(key):
+    """Return the expanded paths stored under config[key] (e.g. pinned/hidden projects)."""
+    if not os.path.exists(CONFIG_FILE):
+        return []
+    with open(CONFIG_FILE, "r") as f:
+        data = json.load(f)
+    return [os.path.expanduser(p) for p in data.get(key, [])]
+
+
+def _save_path_list(key, paths):
+    data = {}
+    if os.path.exists(CONFIG_FILE):
+        with open(CONFIG_FILE, "r") as f:
+            data = json.load(f)
+    home_dir = os.path.expanduser("~")
+    seen, out = set(), []
+    for p in paths:
+        p = p.replace(home_dir, "~")
+        if p not in seen:
+            seen.add(p)
+            out.append(p)
+    data[key] = out
+    with open(CONFIG_FILE, "w") as f:
+        json.dump(data, f, indent=4)
+
+
+def _norm_path(p):
+    return os.path.normcase(os.path.realpath(os.path.expanduser(p)))
+
+
+# Directories never worth descending into while looking for repos.
+_SCAN_SKIP_DIRS = {"node_modules", "__pycache__", "venv", "env", "build", "dist", "site-packages"}
+_SCAN_MAX_DEPTH = 4
+
+
+def discover_git_repos(roots, max_depth=_SCAN_MAX_DEPTH):
+    """Return absolute paths of git repos (with at least one remote) found under *roots*.
+
+    Descends into repos too, so nested repos such as Projects/HST-Metadata/Audio are found.
+    """
+    found, seen = [], set()
+    for root in roots:
+        root = os.path.expanduser(root)
+        if not os.path.isdir(root):
+            continue
+        base_depth = root.rstrip(os.sep).count(os.sep)
+        for dirpath, dirnames, _ in os.walk(root):
+            if os.path.exists(os.path.join(dirpath, ".git")):
+                key = _norm_path(dirpath)
+                if key not in seen:
+                    seen.add(key)
+                    found.append(dirpath)
+            if dirpath.rstrip(os.sep).count(os.sep) - base_depth >= max_depth:
+                dirnames[:] = []
+            else:
+                dirnames[:] = [d for d in dirnames
+                               if not d.startswith(".") and d not in _SCAN_SKIP_DIRS]
+    # Only repos with a remote can be synced.
+    return [p for p in found if run_git_command(p, "remote")[1].strip()]
+
+
+def _local_activity_ts(repo_path):
+    """Newest committer date (unix ts) across local branches and remote-tracking refs."""
+    rc, out, _ = run_git_command(
+        repo_path, "for-each-ref", "--sort=-committerdate", "--count=1",
+        "--format=%(committerdate:unix)", "refs/heads", "refs/remotes",
+    )
+    try:
+        return int(out) if rc == 0 and out else 0
+    except ValueError:
+        return 0
+
+
+def _github_push_times():
+    """Map lowercase 'owner/repo' -> last push (unix ts) via the gh CLI; {} if unavailable.
+
+    Catches activity pushed from other machines that this machine has not fetched yet.
+    """
+    try:
+        kwargs: dict = {}
+        if sys.platform.startswith("win"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        result = subprocess.run(
+            ["gh", "repo", "list", "--json", "nameWithOwner,pushedAt", "--limit", "500"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=30, **kwargs,
+        )
+        if result.returncode != 0:
+            return {}
+        times = {}
+        for repo in json.loads(result.stdout):
+            pushed = repo.get("pushedAt")
+            if pushed:
+                ts = datetime.datetime.fromisoformat(pushed.replace("Z", "+00:00")).timestamp()
+                times[repo.get("nameWithOwner", "").lower()] = int(ts)
+        return times
+    except Exception:
+        return {}
+
+
+def _unique_names(paths):
+    """Display names: basename, or parent/basename where basenames collide."""
+    bases = [os.path.basename(p.rstrip(os.sep)) for p in paths]
+    names = []
+    for p, b in zip(paths, bases):
+        if bases.count(b) > 1:
+            parent = os.path.basename(os.path.dirname(p.rstrip(os.sep)))
+            names.append(f"{parent}/{b}")
+        else:
+            names.append(b)
+    return names
+
+
+def build_recent_project_list(prefs):
+    """Return [(path, activity_ts, pinned)] for the most recently active repos, newest first.
+
+    Pinned projects are always included; the remaining slots up to recent_project_count
+    are filled with the most recently active repos that are not hidden.
+    """
+    count = max(1, int(prefs.get("recent_project_count", 15)))
+    roots = prefs.get("scan_roots") or ["~/Projects"]
+    pinned = _load_path_list("pinned_projects")
+    hidden = {_norm_path(p) for p in _load_path_list("hidden_projects")}
+    pinned_keys = {_norm_path(p) for p in pinned}
+
+    candidates = discover_git_repos(roots)
+    known = {_norm_path(p) for p in candidates}
+    candidates += [p for p in pinned if os.path.isdir(p) and _norm_path(p) not in known]
+
+    gh_times = _github_push_times() if prefs.get("use_github_activity", True) else {}
+
+    scored = []      # [path, ts, pinned]
+    by_slug = {}     # GitHub 'owner/repo' -> scored entries sharing that remote
+    for path in candidates:
+        key = _norm_path(path)
+        if key in hidden and key not in pinned_keys:
+            continue
+        entry = [path, _local_activity_ts(path), key in pinned_keys]
+        scored.append(entry)
+        if gh_times:
+            rc, url, _ = run_git_command(path, "remote", "get-url", "origin")
+            slug = GitHubScanThread._normalize_remote(url.strip()).lower() if rc == 0 else ""
+            if slug in gh_times:
+                by_slug.setdefault(slug, []).append(entry)
+    # Credit the GitHub push only to the most locally active clone of each remote,
+    # so stale extra clones (archives, temp copies) don't ride along.
+    for slug, entries in by_slug.items():
+        best = max(entries, key=lambda e: e[1])
+        best[1] = max(best[1], gh_times[slug])
+    scored = [tuple(e) for e in scored]
+
+    scored.sort(key=lambda t: t[1], reverse=True)
+    pinned_rows = [s for s in scored if s[2]]
+    others = [s for s in scored if not s[2]][:max(0, count - len(pinned_rows))]
+    return sorted(pinned_rows + others, key=lambda t: t[1], reverse=True)
+
+
 PROJECT_PATHS, PROJECT_NAMES = load_projects()
+# Last-activity timestamps and pinned flags for the current list (recent mode only).
+PROJECT_ACTIVITY: dict[str, int] = {}
+PROJECT_PINNED: set[str] = set()
 
 
 class SyncLogger:
@@ -189,14 +358,33 @@ class SyncLogger:
 class GitCheckThread(QThread):
     result_ready = pyqtSignal(str, str, int, int, bool, int, str)  # name, status, ahead, behind, dirty, stash_count, version
 
+    def __init__(self, paths, names):
+        super().__init__()
+        # Snapshot, so a project-list rebuild can't change the lists mid-run.
+        self._projects = list(zip(paths, names))
+
     def run(self):
-        for path, name in zip(PROJECT_PATHS, PROJECT_NAMES):
+        for path, name in self._projects:
             status, ahead, behind, dirty = check_git_sync(path)
             rc_st, stash_out, _ = run_git_command(path, "stash", "list")
             stash_count = len([l for l in stash_out.splitlines() if l.strip()]) if rc_st == 0 else 0
             rc_v, tag_out, _ = run_git_command(path, "describe", "--tags", "--abbrev=0")
             version = tag_out.strip() if rc_v == 0 and tag_out.strip() else "—"
             self.result_ready.emit(name, status, ahead, behind, dirty, stash_count, version)
+
+
+class ProjectDiscoveryThread(QThread):
+    discovered = pyqtSignal(list)  # [(path, activity_ts, pinned)], newest first
+
+    def __init__(self, prefs):
+        super().__init__()
+        self._prefs = dict(prefs)
+
+    def run(self):
+        try:
+            self.discovered.emit(build_recent_project_list(self._prefs))
+        except Exception:
+            self.discovered.emit([])
 
 
 class GitSyncThread(QThread):
@@ -1348,6 +1536,49 @@ class PreferencesDialog(QDialog):
             self.theme_combo.setCurrentIndex(self._theme_names.index(current_theme))
         form.addRow("Theme:", self.theme_combo)
 
+        # ── Project list ──
+        self.list_mode_combo = QComboBox()
+        self.list_mode_combo.addItem("Most recently active", "recent")
+        self.list_mode_combo.addItem("Manual list", "manual")
+        mode_idx = self.list_mode_combo.findData(prefs.get("project_list_mode", "recent"))
+        self.list_mode_combo.setCurrentIndex(max(0, mode_idx))
+        form.addRow("Project list:", self.list_mode_combo)
+
+        self.recent_count_spin = QSpinBox()
+        self.recent_count_spin.setRange(1, 100)
+        self.recent_count_spin.setValue(int(prefs.get("recent_project_count", 15)))
+        self.recent_count_spin.setSuffix(" projects")
+        form.addRow("Show most recent:", self.recent_count_spin)
+
+        self.scan_roots_edit = QLineEdit("; ".join(prefs.get("scan_roots") or ["~/Projects"]))
+        self.scan_roots_edit.setToolTip(
+            "Folders searched for git repos (up to 4 levels deep). Separate several with ';'."
+        )
+        form.addRow("Scan folders:", self.scan_roots_edit)
+
+        self.github_activity_cb = QCheckBox()
+        self.github_activity_cb.setChecked(prefs.get("use_github_activity", True))
+        self.github_activity_cb.setToolTip(
+            "Also rank by GitHub push time (via gh), so work pushed from another\n"
+            "machine moves a project up the list before it is fetched here."
+        )
+        form.addRow("Include GitHub push activity:", self.github_activity_cb)
+
+        self.clear_hidden = False
+        hidden_count = len(_load_path_list("hidden_projects"))
+        self._unhide_btn = QPushButton(f"Unhide {hidden_count} removed project(s)")
+        self._unhide_btn.setEnabled(hidden_count > 0)
+        self._unhide_btn.setToolTip("Projects removed from the recent list stay hidden until unhidden here.")
+        self._unhide_btn.clicked.connect(self._on_unhide)
+        form.addRow("Hidden projects:", self._unhide_btn)
+
+        def _sync_enabled():
+            recent = self.list_mode_combo.currentData() == "recent"
+            for w in (self.recent_count_spin, self.scan_roots_edit, self.github_activity_cb):
+                w.setEnabled(recent)
+        self.list_mode_combo.currentIndexChanged.connect(_sync_enabled)
+        _sync_enabled()
+
         layout.addLayout(form)
 
         btn_box = QDialogButtonBox(
@@ -1357,11 +1588,21 @@ class PreferencesDialog(QDialog):
         btn_box.rejected.connect(self.reject)
         layout.addWidget(btn_box)
 
+    def _on_unhide(self):
+        self.clear_hidden = True
+        self._unhide_btn.setText("Will unhide on OK")
+        self._unhide_btn.setEnabled(False)
+
     def get_preferences(self):
+        roots = [r.strip() for r in self.scan_roots_edit.text().split(";") if r.strip()]
         return {
             "auto_refresh_interval": self.auto_refresh_spin.value(),
             "auto_check_on_launch": self.auto_check_cb.isChecked(),
             "theme": self._theme_names[self.theme_combo.currentIndex()],
+            "project_list_mode": self.list_mode_combo.currentData(),
+            "recent_project_count": self.recent_count_spin.value(),
+            "scan_roots": roots or ["~/Projects"],
+            "use_github_activity": self.github_activity_cb.isChecked(),
         }
 
 
@@ -1504,11 +1745,18 @@ class MainWindow(QMainWindow):
         self.status_layout.setColumnStretch(1, 1)
         main_layout.addWidget(self.status_frame)
 
+        self._prefs = load_preferences()
+        if self._recent_mode():
+            # The list is built by discovery; don't flash the manual list first.
+            PROJECT_PATHS[:] = []
+            PROJECT_NAMES[:] = []
+
         self.project_widgets: dict[str, dict[str, Any]] = {}
         self._initialize_project_ui()
 
 
         self.git_thread: Optional[QThread] = None
+        self._discovery_thread: Optional[ProjectDiscoveryThread] = None
         self._sync_threads: list[GitSyncThread] = []
         self._stash_threads: list[GitStashSyncThread] = []
         self._claude_threads: list[ClaudeResponseThread] = []
@@ -1516,7 +1764,9 @@ class MainWindow(QMainWindow):
         self._dirty_state: dict[str, bool] = {}
         self._last_results: dict[str, tuple] = {}
 
-        self._prefs = load_preferences()
+        if self._recent_mode() and not self._prefs.get("auto_check_on_launch", True):
+            self._discover_projects(then_check=False)
+
         self._refresh_timer = QTimer(self)
         self._refresh_timer.timeout.connect(self.start_check)
         self._apply_auto_refresh()
@@ -1545,10 +1795,18 @@ class MainWindow(QMainWindow):
 
 
     def create_project_row(self, name, name_width):
-        name_label = QPushButton(name)
+        path = PROJECT_PATHS[PROJECT_NAMES.index(name)]
+        pinned = self._recent_mode() and _norm_path(path) in PROJECT_PINNED
+        name_label = QPushButton(f"📌 {name}" if pinned else name)
         name_label.setFlat(True)
         name_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        name_label.setToolTip(f"Click to view git details for {name}")
+        tip = f"Click to view git details for {name}\n{path}"
+        ts = PROJECT_ACTIVITY.get(_norm_path(path))
+        if ts:
+            tip += "\nLast activity: " + datetime.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+        if pinned:
+            tip += "\nPinned (added manually)"
+        name_label.setToolTip(tip)
         name_label.setStyleSheet("text-align: left; padding: 2px 0px; font-weight: bold;")
         name_label.setFixedWidth(name_width)
         name_label.clicked.connect(lambda: self.show_git_info(name))
@@ -1580,21 +1838,67 @@ class MainWindow(QMainWindow):
         row = {"widgets": widgets, "name": name_label, "version": version_label, "status": status_label, "count": count_label, "sync_btn": sync_btn, "claude_btn": claude_btn}
         return row
 
+    def _recent_mode(self):
+        return self._prefs.get("project_list_mode", "recent") == "recent"
+
+    def _syncs_running(self):
+        return any(t.isRunning() for t in self._sync_threads + self._stash_threads)
+
     def start_check(self):
+        if (self.git_thread and self.git_thread.isRunning()) or \
+                (self._discovery_thread and self._discovery_thread.isRunning()):
+            return
+        # Rebuilding the rows mid-sync would drop the sync's progress display.
+        if self._recent_mode() and not self._syncs_running():
+            self._discover_projects(then_check=True)
+        else:
+            self._start_status_check()
+
+    def _discover_projects(self, then_check):
+        self.refresh_btn.setEnabled(False)
+        self.statusBar().showMessage("Finding recently active projects…")
+        self._discovery_thread = ProjectDiscoveryThread(self._prefs)
+        self._discovery_thread.discovered.connect(
+            lambda rows: self._on_projects_discovered(rows, then_check))
+        self._discovery_thread.start()
+
+    def _on_projects_discovered(self, rows, then_check):
+        self.statusBar().clearMessage()
+        if rows:  # on failure keep the current list rather than blanking it
+            paths = [r[0] for r in rows]
+            PROJECT_ACTIVITY.clear()
+            PROJECT_ACTIVITY.update({_norm_path(p): ts for p, ts, _ in rows})
+            PROJECT_PINNED.clear()
+            PROJECT_PINNED.update(_norm_path(p) for p, _, pinned in rows if pinned)
+            if paths != PROJECT_PATHS or not self.project_widgets:
+                PROJECT_PATHS[:] = paths
+                PROJECT_NAMES[:] = _unique_names(paths)
+                self._initialize_project_ui()
+        elif not PROJECT_PATHS:
+            self.statusBar().showMessage(
+                "No git repos with a remote found — check Scan folders in Edit > Preferences.")
+        if then_check:
+            self._start_status_check()
+        else:
+            self.refresh_btn.setEnabled(True)
+
+    def _start_status_check(self):
         self.refresh_btn.setEnabled(False)
         for row in self.project_widgets.values():
             row["status"].setText("⏳ Checking...")
             row["status"].setStyleSheet("")
             row["count"].setText("")
 
-        self.git_thread = GitCheckThread()
+        self.git_thread = GitCheckThread(PROJECT_PATHS, PROJECT_NAMES)
         self.git_thread.result_ready.connect(self.on_result_ready)
         self.git_thread.finished.connect(self.on_finished)
         self.git_thread.start()
 
     def on_result_ready(self, name, status, ahead, behind, dirty, stash_count, version):
+        row = self.project_widgets.get(name)
+        if row is None:
+            return
         self._last_results[name] = (name, status, ahead, behind, dirty, stash_count, version)
-        row = self.project_widgets[name]
         self._dirty_state[name] = dirty
         row["version"].setText(version)
 
@@ -1686,8 +1990,10 @@ class MainWindow(QMainWindow):
         self._sync_threads.append(thread)
 
     def on_sync_done(self, name, success, message):
-        row = self.project_widgets[name]
         SyncLogger.log({"event": "sync_result", "project": name, "success": success, "message": message})
+        row = self.project_widgets.get(name)
+        if row is None:
+            return
         if success:
             self._dirty_state[name] = False
             row["status"].setText("⏳ Checking...")
@@ -1738,9 +2044,10 @@ class MainWindow(QMainWindow):
         self._claude_threads.append(thread)
 
     def on_claude_response(self, name, success, response):
-        row = self.project_widgets[name]
-        row["claude_btn"].setEnabled(True)
-        row["claude_btn"].setText("Get Help")
+        row = self.project_widgets.get(name)
+        if row is not None:
+            row["claude_btn"].setEnabled(True)
+            row["claude_btn"].setText("Get Help")
         if success:
             ClaudeResponseDialog(name, response, parent=self).exec()
         else:
@@ -1748,58 +2055,62 @@ class MainWindow(QMainWindow):
                                 f"Could not get a response:\n{response}")
 
     def add_project_dialog(self):
-        # Use QFileDialog to get a directory
         directory = QFileDialog.getExistingDirectory(self, "Select Project Directory")
+        if not directory:
+            return
 
-        if directory:
-            # Check if directory is already in PROJECT_PATHS (after expanding user path)
-            expanded_current_paths = [os.path.realpath(os.path.expanduser(p)) for p in PROJECT_PATHS]
-            expanded_new_path = os.path.realpath(os.path.expanduser(directory))
-
-            if expanded_new_path in expanded_current_paths:
-                QMessageBox.warning(self, "Duplicate Project", "This project is already in the list.")
+        new_key = _norm_path(directory)
+        if self._recent_mode():
+            # In recent mode, adding a project pins it: always shown, whatever its activity.
+            pinned = _load_path_list("pinned_projects")
+            if new_key in {_norm_path(p) for p in pinned}:
+                QMessageBox.warning(self, "Duplicate Project", "This project is already pinned.")
                 return
-
-            # Add the new project path to PROJECT_PATHS and PROJECT_NAMES
-            # Ensure the path is stored consistently (e.g., as a user-relative path if applicable)
-            PROJECT_PATHS.append(directory)
-            PROJECT_NAMES.append(os.path.basename(directory))
-
-            # Save the updated project list
-            save_projects(PROJECT_PATHS)
-
-            # Refresh the UI
-            self._initialize_project_ui()
-
-            # Optionally, start checking the new project immediately
+            _save_path_list("pinned_projects", pinned + [directory])
+            hidden = [p for p in _load_path_list("hidden_projects") if _norm_path(p) != new_key]
+            _save_path_list("hidden_projects", hidden)
             self.start_check()
+            return
+
+        if new_key in {_norm_path(p) for p in PROJECT_PATHS}:
+            QMessageBox.warning(self, "Duplicate Project", "This project is already in the list.")
+            return
+        PROJECT_PATHS.append(directory)
+        PROJECT_NAMES[:] = _unique_names(PROJECT_PATHS)
+        save_projects(PROJECT_PATHS)
+        self._initialize_project_ui()
+        self.start_check()
 
     def delete_project(self, name):
-        reply = QMessageBox.question(self, "Remove Project",
-                                     f"Are you sure you want to remove project '{name}'?",
+        if name not in PROJECT_NAMES:
+            QMessageBox.warning(self, "Error", f"Project '{name}' not found.")
+            return
+        path = PROJECT_PATHS[PROJECT_NAMES.index(name)]
+        recent = self._recent_mode()
+        question = (f"Hide project '{name}' from the recent list?\n\n"
+                    "It stays hidden even when active. Unhide it in Edit > Preferences."
+                    if recent else f"Are you sure you want to remove project '{name}'?")
+        reply = QMessageBox.question(self, "Remove Project", question,
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                      QMessageBox.StandardButton.No)
-        if reply == QMessageBox.StandardButton.Yes:
-            global PROJECT_PATHS, PROJECT_NAMES
-            try:
-                # Find the index of the project to delete
-                index_to_delete = PROJECT_NAMES.index(name)
+        if reply != QMessageBox.StandardButton.Yes:
+            return
 
-                # Remove from both lists
-                PROJECT_PATHS.pop(index_to_delete)
-                PROJECT_NAMES.pop(index_to_delete)
+        if recent:
+            key = _norm_path(path)
+            _save_path_list("hidden_projects", _load_path_list("hidden_projects") + [path])
+            pinned = [p for p in _load_path_list("pinned_projects") if _norm_path(p) != key]
+            _save_path_list("pinned_projects", pinned)
+            # Rebuild so the next most recent project takes its slot.
+            self.start_check()
+            return
 
-                # Save the updated project list
-                # Note: save_projects expects a list of paths as currently stored in PROJECT_PATHS,
-                # which are relative paths like "~/Projects/..."
-                save_projects(PROJECT_PATHS)
-
-                # Refresh the UI
-                self._initialize_project_ui()
-
-                QMessageBox.information(self, "Project Removed", f"Project '{name}' has been removed.")
-            except ValueError:
-                QMessageBox.warning(self, "Error", f"Project '{name}' not found.")
+        idx = PROJECT_NAMES.index(name)
+        PROJECT_PATHS.pop(idx)
+        PROJECT_NAMES.pop(idx)
+        save_projects(PROJECT_PATHS)
+        self._initialize_project_ui()
+        QMessageBox.information(self, "Project Removed", f"Project '{name}' has been removed.")
 
     def show_history_dialog(self):
         SyncHistoryDialog(parent=self).exec()
@@ -1903,10 +2214,22 @@ class MainWindow(QMainWindow):
     def _action_preferences(self):
         dlg = PreferencesDialog(self._prefs, parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
+            old_prefs = self._prefs
             self._prefs = dlg.get_preferences()
             save_preferences(self._prefs)
             self._apply_auto_refresh()
             self._apply_theme()
+
+            if dlg.clear_hidden:
+                _save_path_list("hidden_projects", [])
+            list_keys = ("project_list_mode", "recent_project_count", "scan_roots", "use_github_activity")
+            if dlg.clear_hidden or any(old_prefs.get(k) != self._prefs.get(k) for k in list_keys):
+                if not self._recent_mode():
+                    paths, _ = load_projects()
+                    PROJECT_PATHS[:] = paths
+                    PROJECT_NAMES[:] = _unique_names(paths)
+                    self._initialize_project_ui()
+                self.start_check()
 
     def _action_github_scan(self):
         if self._github_scan_thread and self._github_scan_thread.isRunning():

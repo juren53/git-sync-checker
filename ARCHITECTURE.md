@@ -1,7 +1,9 @@
 # Git Sync Checker — System Architecture
 
-**Version:** 0.6.3
-**Date:** 2026-03-28
+Updated: 2026-12-09 1222 CST
+
+**Version:** 0.7.0
+**Date:** 2026-12-09
 **Stack:** Python 3.8+ · PyQt6 · Git · PyInstaller
 
 ---
@@ -141,7 +143,7 @@ QDialog
 ├── SyncHistoryDialog       persistent event log viewer
 ├── ClaudeResponseDialog    displays Claude CLI response
 ├── GitHubScanDialog        lists untracked repos from GitHub
-├── PreferencesDialog       theme, auto-refresh, auto-check settings
+├── PreferencesDialog       theme, auto-refresh, auto-check, project-list settings
 └── DocViewerDialog         themed markdown renderer (Changelog, README)
 ```
 
@@ -159,6 +161,7 @@ All background I/O runs in `QThread` subclasses. Signals are automatically marsh
 | `GitPushThread` | `push_done(success, message)` | `push` |
 | `ClaudeResponseThread` | `response_ready(name, success, response)` | — (spawns `claude --print`) |
 | `GitHubScanThread` | `scan_done(repos, error)` | — (spawns `gh repo list --json`) |
+| `ProjectDiscoveryThread` | `discovered(rows)` — `[(path, activity_ts, pinned)]`, newest first | `remote`, `for-each-ref --sort=-committerdate`, `remote get-url origin` (+ `gh repo list --json`) |
 
 **Active thread tracking:** `MainWindow` holds `_sync_threads`, `_stash_threads`, and `_claude_threads` lists. Finished threads are removed on `finished` signal to prevent double-starts and allow clean shutdown.
 
@@ -442,7 +445,7 @@ Geometry persisted under key `"sync_history"`.
 
 ### 8.7 PreferencesDialog — *"Preferences"*
 
-Three-field form dialog opened from Edit → Preferences. Changes take effect immediately after OK.
+Form dialog opened from Edit → Preferences. Changes take effect immediately after OK; changing any project-list setting rebuilds the list and re-checks.
 
 ```
 ┌─────────────────────────────────────────────────────┐
@@ -450,12 +453,17 @@ Three-field form dialog opened from Edit → Preferences. Changes take effect im
 │                           (0 shows "Disabled")      │
 │  Auto-check on launch:   [✓]                        │  QCheckBox
 │  Theme:                  [ Dark          ▼]         │  QComboBox (5 items)
+│  Project list:           [ Most recently active ▼]  │  QComboBox recent/manual
+│  Show most recent:       [ 15 ▲▼ ] projects         │  QSpinBox 1–100
+│  Scan folders:           [ ~/Projects          ]    │  QLineEdit, ';'-separated
+│  Include GitHub push activity: [✓]                  │  QCheckBox
+│  Hidden projects:        [ Unhide N removed ... ]   │  QPushButton
 ├─────────────────────────────────────────────────────┤
 │                              [ OK ]  [ Cancel ]     │
 └─────────────────────────────────────────────────────┘
 ```
 
-`get_preferences()` returns `{"auto_refresh_interval": int, "auto_check_on_launch": bool, "theme": str}`.
+`get_preferences()` returns `{"auto_refresh_interval": int, "auto_check_on_launch": bool, "theme": str, "project_list_mode": "recent"|"manual", "recent_project_count": int, "scan_roots": list[str], "use_github_activity": bool}`; `clear_hidden` is set when the user asked to unhide removed projects.
 
 ### 8.8 ClaudeResponseDialog — *"Claude's Suggestion — \<project\>"*
 
@@ -528,10 +536,16 @@ Theme detection: checks `QPalette.ColorRole.Window` brightness (average RGB < 12
 ```json
 {
   "projects": ["~/path/to/repo1", "~/path/to/repo2"],
+  "pinned_projects": ["~/path/to/always-shown"],
+  "hidden_projects": ["~/path/to/never-shown"],
   "preferences": {
     "auto_refresh_interval": 5,
     "auto_check_on_launch": true,
-    "theme": "dark"
+    "theme": "dark",
+    "project_list_mode": "recent",
+    "recent_project_count": 15,
+    "scan_roots": ["~/Projects"],
+    "use_github_activity": true
   },
   "window_geometry": {
     "main":     {"x": 100, "y": 200, "width": 800, "height": 600},
@@ -540,7 +554,9 @@ Theme detection: checks `QPalette.ColorRole.Window` brightness (average RGB < 12
 }
 ```
 
-Read by `load_projects()` / `load_preferences()` / `load_window_geometry()`.
+`projects` is used only in manual mode. In recent mode the list comes from `build_recent_project_list()`, run off the UI thread by `ProjectDiscoveryThread` before each status check: `discover_git_repos()` walks `scan_roots`, `_local_activity_ts()` reads the newest ref date, and `_github_push_times()` adds `gh repo list` push times (credited to the most active clone of each remote). Pinned repos are always included; hidden ones are skipped.
+
+Read by `load_projects()` / `load_preferences()` / `load_window_geometry()` / `_load_path_list()`.
 Written by `save_projects()` / `save_preferences()` / `save_window_geometry()`.
 
 ### 9.2 `sync_history.json` (app directory)

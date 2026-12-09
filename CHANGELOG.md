@@ -1,6 +1,18 @@
 # Changelog
 
+Updated: 2026-12-09 1222 CST
+
 All notable changes to this project will be documented in this file.
+
+## [0.7.0] - 2026-12-09
+
+### Added
+- **Most-recently-active project list (new default)**: instead of a hand-maintained list, GSC now scans `~/Projects` (up to 4 levels deep, nested repos included) for git repos that have a remote and shows the **15 most recently active**, newest first. Activity is the newest commit date across local branches and remote-tracking refs, plus the repo's last GitHub push time via `gh` (so work pushed from another machine moves a project up before it is fetched here). When several local clones share one GitHub remote, only the most active clone gets the push credit, so stale archive or temp clones don't crowd the list. The list is rebuilt on launch and on every refresh (skipped while a sync is running). Hover a project name to see its path and last-activity time.
+- **Preferences → Project list**: choose *Most recently active* or *Manual list*, the number of projects to show (default 15), the scan folders (`;`-separated), whether to include GitHub push activity, and a button to unhide removed projects.
+
+### Changed
+- **Add Project / Remove in recent mode**: *Add Project* pins a repo (📌): it is always shown, taking one of the slots, and the rest are filled by the most recently active repos; *Remove* hides it from the recent list until unhidden in Preferences. Pins and hides are stored as `pinned_projects` and `hidden_projects` in `config.json`. Manual mode behaves as before and keeps using the `projects` list.
+- **Duplicate folder names**: repos with the same folder name are shown as `parent/name` so each row is distinct.
 
 ## [0.6.4] - 2026-03-29
 
