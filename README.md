@@ -1,6 +1,6 @@
 # Git Sync Checker (GSC)
 
-Updated: 2026-12-09 1222 CST
+Updated: 2026-12-09 2108 CST
 
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
 
@@ -125,6 +125,18 @@ Click the **project name** (underlined) in any row to open the Git Info dialog f
 - **Git Shortlog tab** — commit counts per author across all branches, sorted descending with email addresses (`git shortlog -sne --all`)
 
 Use **Refresh** inside the dialog to re-query git without closing it.
+
+### Finding a repo's remote URL from the command line
+
+The **Overview** and **Git Remote tab** show a repo's remote URL. To get it from a terminal instead, run one of these inside the repo:
+
+| Command | Output |
+|---------|--------|
+| `git remote -v` | All remotes with their fetch and push URLs |
+| `git remote get-url origin` | Only the `origin` URL (handy in scripts) |
+| `git config --get remote.origin.url` | Only the `origin` URL, read from the repo's config |
+| `git remote show origin` | The URL plus branch tracking details (contacts the remote, so it needs a network connection) |
+| `gh repo view --web` | Opens the GitHub repo page in your browser (needs the GitHub CLI) |
 
 ### Keyboard shortcuts
 
