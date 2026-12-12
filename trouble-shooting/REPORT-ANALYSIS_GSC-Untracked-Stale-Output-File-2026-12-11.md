@@ -5,7 +5,7 @@ Nothing is broken. `main` matches `origin/main` and every commit is pushed. The 
 That file is a 25-line copy of your terminal from July 24, 2026: you ran `voyager.py` and pasted the output. Two things to know about it:
 
 - **It's out of date.** It shows Voyager 2 at **15.65 km/s**. Your latest commit (`31410a2`) corrected that to **15.3 km/s**, and the distance code has also changed since (`8c4fd1c`). So it no longer matches what the script prints.
-- **It includes your shell prompt** (`user@host:~$ …`), which shows your username and hostname. That matters if the repo is public.
+- **It includes your shell prompt** (shown here redacted as `user@host:~$ …`). The original shows your real username and hostname, which matters if the repo is public.
 
 Similar files are already tracked here, like `How fast are the Voyager probes traveling.txt`, so committing a `.txt` file would fit the repo. You just need to decide whether this snapshot is worth keeping.
 
