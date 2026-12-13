@@ -1,0 +1,38 @@
+I read the three files. Nothing is wrong with the repo itself.
+
+## What's going on
+
+The status is "✓ In Sync ⚠": your branch matches `origin/master`, and the ⚠ only means there are untracked files. The three files are new troubleshooting write-ups that were saved from a text editor (likely gedit) without being given a name, so they got its default "Unsaved Document N" names. Each one is a GSC analysis like the ones you committed in `904426b`:
+
+| File | Content | Suggested name (your existing convention) |
+|---|---|---|
+| Unsaved Document 1 | tag-writer: local and remote share no history after the remote history was rewritten; fix with `reset --hard origin/main` | `REPORT-ANALYSIS_GSC-Unrelated-Histories-After-Rewrite-2026-12-13.md` |
+| Unsaved Document 2 | HST-Metadata: same rewritten-history problem, plus a check that no work exists only locally | `REPORT-ANALYSIS_GSC-Unrelated-Histories-Verify-Before-Reset-2026-12-13.md` |
+| Unsaved Document 3 | NetworkMonitoring: 1 commit behind, plus an untracked `.env` that isn't in `.gitignore` | `REPORT-ANALYSIS_GSC-Behind-Plus-Untracked-Env-2026-12-13.md` |
+
+## How to fix it
+
+**Option A: keep them (most likely what you want).** Rename and commit:
+
+```bash
+cd /home/jure/Projects/git-sync-checker/trouble-shooting
+mv "Unsaved Document 1" REPORT-ANALYSIS_GSC-Unrelated-Histories-After-Rewrite-2026-12-13.md
+mv "Unsaved Document 2" REPORT-ANALYSIS_GSC-Unrelated-Histories-Verify-Before-Reset-2026-12-13.md
+mv "Unsaved Document 3" REPORT-ANALYSIS_GSC-Behind-Plus-Untracked-Env-2026-12-13.md
+cd ..
+git add trouble-shooting/
+git commit -m "Add three more GSC status analyses"
+git push
+```
+
+**Before you commit, check the contents.** You've already edited a redaction once (`b48de68`), so this may matter to you. Document 2 names the commit author as "Jim Uren" / "Jim U'Ren". All three include `/home/jure/...` paths and the names of your other repos. If this repo is public, consider editing those out first.
+
+**Option B: throw them away** if they were only scratch copies: `rm trouble-shooting/Unsaved\ Document\ {1,2,3}`
+
+**To keep this from happening again:** save editor files with a real name and `.md` extension straight away. You could also add a line to `.gitignore` so these default names never show up as untracked:
+
+```
+Unsaved Document*
+```
+
+The ⚠ will clear once the files are either committed or removed. Do you want me to rename and commit them, with or without redacting those details first?
