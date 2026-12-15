@@ -1,6 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Build with the project venv: venv/Scripts/pyinstaller.exe git-sync-checker.spec
 
+import os
+import runpy
+
+# Regenerate version_info.txt from __version__ so the EXE metadata is never stale.
+runpy.run_path(os.path.join(SPECPATH, 'generate_version_info.py'))
+
 a = Analysis(
     ['git_sync_checker.py'],
     pathex=[],
@@ -36,4 +42,5 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=['resources\\icons\\app.ico'],
+    version='version_info.txt',
 )

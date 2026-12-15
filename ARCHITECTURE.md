@@ -2,8 +2,8 @@
 
 Updated: 2026-12-09 1222 CST
 
-**Version:** 0.7.0
-**Date:** 2026-12-09
+**Version:** 0.7.0a
+**Date:** 2026-12-15
 **Stack:** Python 3.8+ · PyQt6 · Git · PyInstaller
 
 ---
@@ -52,6 +52,8 @@ git-sync-checker/
 ├── zoom_manager.py          # Font scaling and zoom persistence (257 lines)
 ├── requirements.txt         # Python dependencies
 ├── git-sync-checker.spec    # PyInstaller build spec
+├── generate_version_info.py # Writes version_info.txt from __version__ (run by the spec)
+├── version_info.txt         # Generated Windows EXE version metadata
 ├── run.ps1                  # PowerShell venv launcher (Windows)
 ├── CHANGELOG.md             # Release history (bundled in exe)
 ├── README.md                # User guide (bundled in exe)

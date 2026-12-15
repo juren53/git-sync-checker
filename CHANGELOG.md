@@ -1,8 +1,13 @@
 # Changelog
 
-Updated: 2026-12-09 1222 CST
+Updated: 2026-12-15 1653 CST
 
 All notable changes to this project will be documented in this file.
+
+## [0.7.0a] - 2026-12-15
+
+### Added
+- **Windows EXE version metadata**: the Properties › Details tab of `git-sync-checker.exe` now shows the product name, file description, file/product version, company and copyright. `git-sync-checker.spec` runs the new `generate_version_info.py` on every build, which reads `__version__` from `git_sync_checker.py` and writes `version_info.txt`.
 
 ## [0.7.0] - 2026-12-09
 
