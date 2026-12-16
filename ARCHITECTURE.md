@@ -2,8 +2,8 @@
 
 Updated: 2026-12-09 1222 CST
 
-**Version:** 0.7.0a
-**Date:** 2026-12-15
+**Version:** 0.7.1
+**Date:** 2026-12-16
 **Stack:** Python 3.8+ · PyQt6 · Git · PyInstaller
 
 ---
@@ -145,6 +145,7 @@ QDialog
 ├── SyncHistoryDialog       persistent event log viewer
 ├── ClaudeResponseDialog    displays Claude CLI response
 ├── GitHubScanDialog        lists untracked repos from GitHub
+├── RecentGitHubReposDialog recent GitHub repos, highlighting those not cloned locally
 ├── PreferencesDialog       theme, auto-refresh, auto-check, project-list settings
 └── DocViewerDialog         themed markdown renderer (Changelog, README)
 ```
@@ -163,6 +164,7 @@ All background I/O runs in `QThread` subclasses. Signals are automatically marsh
 | `GitPushThread` | `push_done(success, message)` | `push` |
 | `ClaudeResponseThread` | `response_ready(name, success, response)` | — (spawns `claude --print`) |
 | `GitHubScanThread` | `scan_done(repos, error)` | — (spawns `gh repo list --json`) |
+| `RecentGitHubReposThread` | `repos_ready(repos, error)` | `gh repo list --json`, then matches remotes of local clones |
 | `ProjectDiscoveryThread` | `discovered(rows)` — `[(path, activity_ts, pinned)]`, newest first | `remote`, `for-each-ref --sort=-committerdate`, `remote get-url origin` (+ `gh repo list --json`) |
 
 **Active thread tracking:** `MainWindow` holds `_sync_threads`, `_stash_threads`, and `_claude_threads` lists. Finished threads are removed on `finished` signal to prevent double-starts and allow clean shutdown.
@@ -313,7 +315,8 @@ View
   ├── Zoom In          Ctrl++
   ├── Zoom Out         Ctrl+-
   ├── Reset Zoom       Ctrl+0
-  └── History
+  ├── History
+  └── Recent active GitHub repos…
 
 Help
   ├── Changelog

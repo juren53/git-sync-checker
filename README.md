@@ -12,6 +12,7 @@ A PyQt6 desktop application that monitors whether your local git repositories ar
 
 - **Multi-repo monitoring** — track any number of local git repositories from a single window
 - **Most-recently-active list** — by default the list builds itself from the 15 most recently active repos under `~/Projects` (count and folders configurable)
+- **Recent active GitHub repos** — View menu list of your 30 most recently pushed GitHub repos, highlighting those not cloned on this computer (needs the [GitHub CLI](https://cli.github.com/), logged in)
 - **Color-coded status** — instantly see which repos are synced, ahead, behind, or diverged
 - **One-click sync** — pull behind repos with a single button press (`git pull --ff-only`)
 - **Dirty tree handling** — detects uncommitted changes and offers Stash → Pull → Restore workflow
@@ -151,7 +152,7 @@ The **Overview** and **Git Remote tab** show a repo's remote URL. To get it from
 
 - **File** — Exit
 - **Edit** — Add Project, Scan GitHub for New Projects, Preferences (auto-refresh interval, auto-check on launch, theme, project list mode, number of recent projects, scan folders, GitHub activity, unhide removed projects)
-- **View** — Zoom In, Zoom Out, Reset Zoom
+- **View** — Refresh, Zoom In, Zoom Out, Reset Zoom, History, Recent active GitHub repos
 - **Help** — Changelog, User Guide, About
 
 ## Configuration

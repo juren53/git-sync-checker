@@ -1,8 +1,16 @@
 # Changelog
 
-Updated: 2026-12-15 1653 CST
+Updated: 2026-12-16 0411 CST
 
 All notable changes to this project will be documented in this file.
+
+## [0.7.1] - 2026-12-16
+
+### Added
+- **View → Recent active GitHub repos…**: lists your 30 most recently pushed GitHub repos (public and private), newest first, with last push time, visibility and local folder. Repos with no clone on this computer are highlighted and marked *Not on this computer*. Double-click a row, or select it and click *Open on GitHub*, to open it in the browser. Local clones are looked for in the Preferences scan folders plus any projects added to GSC. Requires the GitHub CLI (`gh`), logged in.
+
+### Fixed
+- **GitHub remotes with stray slashes**: remote URLs such as `owner/repo/` or `owner//repo` are now recognised, so those repos get credit for GitHub push activity and are no longer reported as missing by the GitHub scan.
 
 ## [0.7.0a] - 2026-12-15
 

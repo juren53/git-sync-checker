@@ -7,19 +7,20 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QHBoxLayout, QPushButton, QLabel, QFrame, QMessageBox, QFileDialog,
                              QDialog, QDialogButtonBox, QScrollArea, QTextEdit,
                              QSpinBox, QCheckBox, QFormLayout, QComboBox, QGridLayout, QTabWidget,
-                             QLineEdit, QTextBrowser, QPlainTextEdit)
+                             QLineEdit, QTextBrowser, QPlainTextEdit, QTableWidget,
+                             QTableWidgetItem, QAbstractItemView)
 from PyQt6.QtCore import QThread, pyqtSignal, Qt, QTimer, QUrl, QEvent
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtGui import QDesktopServices
 from typing import Any, Optional
-from PyQt6.QtGui import QFont, QFontMetrics, QIcon, QAction
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QIcon, QAction
 from icon_loader import icons
 from zoom_manager import ZoomManager
 from pyqt_app_info import AppIdentity, gather_info
 from pyqt_app_info.qt import AboutDialog
 from theme_manager import get_theme_registry, get_fusion_palette
 
-__version__ = "0.7.0a"
+__version__ = "0.7.1"
 
 
 if getattr(sys, 'frozen', False):
@@ -30,6 +31,8 @@ else:
 CONFIG_FILE = os.path.join(_base_dir, "config.json")
 LOG_FILE = os.path.join(_base_dir, "sync_history.json")
 MAX_LOG_ENTRIES = 200
+# Repos listed by View > Recent active GitHub repos (GitHub's own page shows 30).
+RECENT_GITHUB_REPO_COUNT = 30
 
 
 def _get_bundled_path(filename):
@@ -558,8 +561,73 @@ class GitHubScanThread(QThread):
     def _normalize_remote(url: str) -> str:
         """Extract 'owner/repo' from a git remote URL (https or ssh)."""
         import re
-        m = re.search(r'github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$', url)
-        return m.group(1) if m else ""
+        # Tolerate stray slashes ("owner//repo", "owner/repo/"), which git accepts.
+        m = re.search(r'github\.com[:/]+([^/]+)/+([^/]+?)(?:\.git)?/*$', url)
+        return f"{m.group(1)}/{m.group(2)}" if m else ""
+
+
+class RecentGitHubReposThread(QThread):
+    """Fetch the most recently pushed GitHub repos and find their local clones."""
+    repos_ready = pyqtSignal(list, str)  # list of repo dicts (newest first), error_msg
+
+    def __init__(self, scan_roots, count=RECENT_GITHUB_REPO_COUNT):
+        super().__init__()
+        self._roots = list(scan_roots)
+        self._count = count
+        # Repos GSC knows about that may live outside the scan folders.
+        self._extra_paths = (list(PROJECT_PATHS) + load_projects()[0]
+                             + _load_path_list("pinned_projects")
+                             + _load_path_list("hidden_projects"))
+
+    def run(self):
+        try:
+            repos, error = self._fetch()
+            if not error:
+                clones = self._local_clones()
+                for repo in repos:
+                    repo["local_paths"] = clones.get(repo["nameWithOwner"].lower(), [])
+        except Exception as e:
+            repos, error = [], str(e)
+        self.repos_ready.emit(repos, error)
+
+    def _fetch(self):
+        kwargs: dict = {}
+        if sys.platform.startswith("win"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        try:
+            result = subprocess.run(
+                ["gh", "repo", "list", "--json",
+                 "nameWithOwner,pushedAt,url,description,isPrivate,isArchived", "--limit", "500"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=30, **kwargs,
+            )
+        except FileNotFoundError:
+            return [], "GitHub CLI (`gh`) not found. Please install it from https://cli.github.com/"
+        except subprocess.TimeoutExpired:
+            return [], "GitHub CLI timed out."
+        if result.returncode != 0:
+            return [], result.stderr.strip() or "gh command failed."
+        # Empty repos have no pushedAt.
+        repos = [r for r in json.loads(result.stdout) if r.get("pushedAt")]
+        repos.sort(key=lambda r: r["pushedAt"], reverse=True)
+        return repos[:self._count], ""
+
+    def _local_clones(self):
+        """Map lowercase 'owner/repo' -> local paths, looking at every remote of each repo."""
+        paths = {_norm_path(p): p for p in discover_git_repos(self._roots)}
+        for p in self._extra_paths:
+            if os.path.isdir(p):
+                paths.setdefault(_norm_path(p), p)
+        clones: dict[str, list[str]] = {}
+        for path in paths.values():
+            rc, out, _ = run_git_command(path, "config", "--get-regexp", r"^remote\..*\.url$")
+            if rc != 0:
+                continue
+            slugs = {GitHubScanThread._normalize_remote(line.split(None, 1)[-1]).lower()
+                     for line in out.splitlines()}
+            for slug in slugs - {""}:
+                clones.setdefault(slug, []).append(os.path.normpath(path))
+        return clones
 
 
 def run_git_command(repo_path, *args):
@@ -1504,6 +1572,95 @@ class GitHubScanDialog(QDialog):
         layout.addWidget(btn_box)
 
 
+class RecentGitHubReposDialog(QDialog):
+    """Lists the most recently pushed GitHub repos, highlighting those with no local clone."""
+
+    def __init__(self, repos: list, scan_roots: list, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Recent Active GitHub Repos")
+        self.setMinimumSize(560, 320)
+        self.resize(820, 560)
+        geom = load_window_geometry("recent_github_repos")
+        if geom:
+            self.resize(geom["width"], geom["height"])
+            self.move(geom["x"], geom["y"])
+        layout = QVBoxLayout(self)
+
+        # Pick a highlight that stays readable on both dark and light themes.
+        dark = self.palette().base().color().lightness() < 128
+        bg, fg = ("#5a4300", "#ffe08a") if dark else ("#ffe9a8", "#4a3500")
+
+        missing = sum(1 for r in repos if not r["local_paths"])
+        roots = ", ".join(scan_roots)
+        info = QLabel(
+            f"Your {len(repos)} most recently pushed GitHub repos, newest first. "
+            f"<span style='background-color:{bg}; color:{fg};'>&nbsp;Highlighted&nbsp;</span> "
+            f"= not found on this computer (<b>{missing}</b>)."
+        )
+        info.setToolTip(f"Looked in: {roots}, plus projects added to GSC")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+
+        home = os.path.expanduser("~")
+        self._table = QTableWidget(len(repos), 4)
+        self._table.setHorizontalHeaderLabels(["Repository", "Last push", "Visibility", "Local folder"])
+        self._table.verticalHeader().setVisible(False)
+        self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        for row, repo in enumerate(repos):
+            pushed = datetime.datetime.fromisoformat(repo["pushedAt"].replace("Z", "+00:00"))
+            visibility = "Private" if repo.get("isPrivate") else "Public"
+            if repo.get("isArchived"):
+                visibility += ", archived"
+            paths = repo["local_paths"]
+            if paths:
+                local = paths[0].replace(home, "~", 1)
+                if len(paths) > 1:
+                    local += f"  (+{len(paths) - 1} more)"
+            else:
+                local = "Not on this computer"
+            texts = [repo["nameWithOwner"], pushed.astimezone().strftime("%Y-%m-%d %H:%M"),
+                     visibility, local]
+            tips = [repo.get("description") or "", "", "",
+                    "\n".join(paths) or f"Looked in: {roots}, plus projects added to GSC"]
+            for col, (text, tip) in enumerate(zip(texts, tips)):
+                item = QTableWidgetItem(text)
+                item.setToolTip(tip)
+                if not paths:
+                    item.setBackground(QColor(bg))
+                    item.setForeground(QColor(fg))
+                self._table.setItem(row, col, item)
+            self._table.item(row, 0).setData(Qt.ItemDataRole.UserRole, repo["url"])
+        self._table.resizeColumnsToContents()
+        self._table.horizontalHeader().setStretchLastSection(True)
+        self._table.cellDoubleClicked.connect(lambda row, _col: self._open_row(row))
+        self._table.itemSelectionChanged.connect(
+            lambda: self._open_btn.setEnabled(bool(self._table.selectedItems())))
+        layout.addWidget(self._table)
+
+        btn_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self._open_btn = btn_box.addButton("Open on GitHub", QDialogButtonBox.ButtonRole.ActionRole)
+        self._open_btn.setEnabled(False)
+        self._open_btn.setToolTip("Open the selected repo in your browser (or double-click its row)")
+        self._open_btn.clicked.connect(lambda: self._open_row(self._table.currentRow()))
+        btn_box.rejected.connect(self.reject)
+        layout.addWidget(btn_box)
+
+    def _open_row(self, row):
+        item = self._table.item(row, 0)
+        if item:
+            QDesktopServices.openUrl(QUrl(item.data(Qt.ItemDataRole.UserRole)))
+
+    def done(self, result):
+        g = self.geometry()
+        save_window_geometry("recent_github_repos", {
+            "x": g.x(), "y": g.y(),
+            "width": g.width(), "height": g.height(),
+        })
+        super().done(result)
+
+
 class PreferencesDialog(QDialog):
     def __init__(self, prefs, parent=None):
         super().__init__(parent)
@@ -1761,6 +1918,7 @@ class MainWindow(QMainWindow):
         self._stash_threads: list[GitStashSyncThread] = []
         self._claude_threads: list[ClaudeResponseThread] = []
         self._github_scan_thread: Optional[GitHubScanThread] = None
+        self._recent_github_thread: Optional[RecentGitHubReposThread] = None
         self._dirty_state: dict[str, bool] = {}
         self._last_results: dict[str, tuple] = {}
 
@@ -2183,6 +2341,9 @@ class MainWindow(QMainWindow):
         history_action = QAction("&History", self)
         history_action.triggered.connect(self.show_history_dialog)
         view_menu.addAction(history_action)
+        recent_github_action = QAction("Recent active &GitHub repos…", self)
+        recent_github_action.triggered.connect(self._action_recent_github_repos)
+        view_menu.addAction(recent_github_action)
 
         # Help
         help_menu = menu_bar.addMenu("&Help")
@@ -2245,6 +2406,23 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "GitHub Scan Error", error)
             return
         GitHubScanDialog(missing_repos, parent=self).exec()
+
+    def _action_recent_github_repos(self):
+        if self._recent_github_thread and self._recent_github_thread.isRunning():
+            return
+        self.statusBar().showMessage("Loading recent GitHub repos…")
+        roots = self._prefs.get("scan_roots") or ["~/Projects"]
+        self._recent_github_thread = RecentGitHubReposThread(roots)
+        self._recent_github_thread.repos_ready.connect(
+            lambda repos, error: self._on_recent_github_repos(repos, error, roots))
+        self._recent_github_thread.start()
+
+    def _on_recent_github_repos(self, repos: list, error: str, roots: list):
+        self.statusBar().clearMessage()
+        if error:
+            QMessageBox.warning(self, "Recent Active GitHub Repos", error)
+            return
+        RecentGitHubReposDialog(repos, roots, parent=self).exec()
 
     def _action_changelog(self):
         local = _get_bundled_path("CHANGELOG.md")
