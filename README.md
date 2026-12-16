@@ -1,6 +1,6 @@
 # Git Sync Checker (GSC)
 
-Updated: 2026-12-09 2108 CST
+Updated: 2026-12-11 2045 CST
 
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
 
@@ -138,6 +138,23 @@ The **Overview** and **Git Remote tab** show a repo's remote URL. To get it from
 | `git config --get remote.origin.url` | Only the `origin` URL, read from the repo's config |
 | `git remote show origin` | The URL plus branch tracking details (contacts the remote, so it needs a network connection) |
 | `gh repo view --web` | Opens the GitHub repo page in your browser (needs the GitHub CLI) |
+
+### Trouble-shooting examples
+
+The [`trouble-shooting/`](trouble-shooting/) folder holds worked examples: Claude Code's analyses of real conditions GSC flagged, each with a diagnosis and the commands that fix it. If a repo shows ⚠ or ❌ and you're not sure why, look for a matching case here.
+
+| Analysis | GSC condition |
+|----------|---------------|
+| [Git divergence](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-2026-12-11.md) | Local and remote each have commits the other lacks |
+| [Git divergence, with prevention](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-With-Prevention-2026-12-11.md) | The same divergence, plus how to avoid it |
+| [Dirty and behind, overlapping draft](trouble-shooting/REPORT-ANALYSIS_GSC-Dirty-Behind-Overlapping-Draft-2026-12-11.md) | Uncommitted changes plus incoming commits that contain the same work |
+| [Uncommitted file edit](trouble-shooting/REPORT-ANALYSIS_GSC-Uncommitted-File-Edit-2026-12-11.md) | A tracked file edited but not committed |
+| [Untracked temp folder: screenshot](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Temp-Screenshot-2026-12-11.md) | ⚠ caused by an untracked `temp/` holding a scratch screenshot |
+| [Untracked temp folder: duplicate file](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Temp-Duplicate-File-2026-12-11.md) | ⚠ caused by an untracked `temp/` holding a copy of a committed file |
+| [Untracked stale output file](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Stale-Output-File-2026-12-11.md) | ⚠ caused by an old, untracked copy of terminal output |
+| [Branch with no upstream](trouble-shooting/REPORT-ANALYSIS_GSC-Branch-No-Upstream-2026-12-11.md) | Error because the current branch has never been pushed |
+
+Files are named by the structured convention `REPORT-ANALYSIS_GSC-<Condition>-<YYYY-MM-DD>.md`.
 
 ### Keyboard shortcuts
 
