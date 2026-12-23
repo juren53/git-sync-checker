@@ -1,6 +1,6 @@
 # Git Sync Checker (GSC)
 
-Updated: 2026-12-23 1241 CST
+Updated: 2026-12-23 1300 CST
 
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
 
@@ -39,34 +39,37 @@ A PyQt6 desktop application that monitors whether your local git repositories ar
 
 ## Installation
 
-### Run from source
+### Download for Windows (easiest)
+
+1. Download **[git-sync-checker.exe](https://github.com/juren53/git-sync-checker/releases/latest/download/git-sync-checker.exe)** from the [latest release](https://github.com/juren53/git-sync-checker/releases/latest).
+2. Put it in a folder you can write to (for example `Documents\GitSyncChecker`). The EXE keeps its `config.json` and `sync_history.json` next to itself.
+3. Double-click it. Nothing to install, no Python needed; you only need [Git](https://git-scm.com/download/win) on your `PATH`.
+
+Windows SmartScreen may warn about an unrecognized app the first time; click **More info > Run anyway**. To keep settings from an earlier copy, put your existing `config.json` next to the new EXE.
+
+### Run from source (Linux, macOS, Windows)
 
 ```bash
 git clone https://github.com/juren53/git-sync-checker.git
 cd git-sync-checker
-./run.sh
+./run.sh          # Windows PowerShell: .\run.ps1
 ```
 
-`run.sh` will create a virtual environment, install dependencies, and launch the app.
+The run script creates a virtual environment, installs dependencies, and launches the app.
 
-### Build a standalone binary
+### Build it yourself
 
-Requires [PyInstaller](https://pyinstaller.org/):
+Most people don't need this. It's for producing your own binary from source.
+
+**Linux binary** (requires [PyInstaller](https://pyinstaller.org/)):
 
 ```bash
 pip install pyinstaller
 pyinstaller git-sync-checker.spec
-```
-
-The compiled binary is written to `dist/git-sync-checker`. To install it:
-
-```bash
 cp dist/git-sync-checker ~/.local/bin/
 ```
 
-### Build a Windows EXE
-
-A prebuilt `git-sync-checker.exe` is attached to each [GitHub release](https://github.com/juren53/git-sync-checker/releases). To build it yourself, in PowerShell from the project folder:
+**Windows EXE**, in PowerShell from the project folder:
 
 ```powershell
 .\run.ps1                                   # first run creates venv\ and installs dependencies (close the app afterwards)
@@ -75,8 +78,6 @@ venv\Scripts\pyinstaller.exe git-sync-checker.spec
 ```
 
 This produces a single windowed executable, `dist\git-sync-checker.exe`, with the app icon and the CHANGELOG/README bundled in. The spec runs `generate_version_info.py` on every build, so the version shown under the EXE's **Properties > Details** always matches `__version__` in `git_sync_checker.py`.
-
-The EXE keeps `config.json` and `sync_history.json` in the folder it runs from, so put it in a folder you can write to, and copy your existing `config.json` next to it to keep your settings.
 
 ### Desktop menu entry (Linux)
 
@@ -93,8 +94,9 @@ Icons are installed to the XDG hicolor theme at standard sizes (16–256px) from
 Launch the app from the system menu or from the terminal:
 
 ```bash
+git-sync-checker.exe              # Windows download
 python git_sync_checker.py        # from source
-git-sync-checker                  # compiled binary
+git-sync-checker                  # compiled binary (Linux)
 ```
 
 ### Which projects are shown
