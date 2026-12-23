@@ -1,5 +1,6 @@
 # Git Sync Checker (GSC)
 
+Version: 0.7.1  
 Updated: 2026-12-23 1241 CST
 
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
