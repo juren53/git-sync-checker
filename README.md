@@ -1,6 +1,8 @@
 # Git Sync Checker (GSC)
 
-Updated: 2026-12-09 2108 CST
+**Version:** v0.7.1 — 2026-12-16 04:12
+
+Updated: 2026-12-23 1241 CST
 
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
 
@@ -63,6 +65,20 @@ The compiled binary is written to `dist/git-sync-checker`. To install it:
 ```bash
 cp dist/git-sync-checker ~/.local/bin/
 ```
+
+### Build a Windows EXE
+
+A prebuilt `git-sync-checker.exe` is attached to each [GitHub release](https://github.com/juren53/git-sync-checker/releases). To build it yourself, in PowerShell from the project folder:
+
+```powershell
+.\run.ps1                                   # first run creates venv\ and installs dependencies (close the app afterwards)
+venv\Scripts\pip.exe install pyinstaller
+venv\Scripts\pyinstaller.exe git-sync-checker.spec
+```
+
+This produces a single windowed executable, `dist\git-sync-checker.exe`, with the app icon and the CHANGELOG/README bundled in. The spec runs `generate_version_info.py` on every build, so the version shown under the EXE's **Properties > Details** always matches `__version__` in `git_sync_checker.py`.
+
+The EXE keeps `config.json` and `sync_history.json` in the folder it runs from, so put it in a folder you can write to, and copy your existing `config.json` next to it to keep your settings.
 
 ### Desktop menu entry (Linux)
 
