@@ -1,9 +1,9 @@
 # Git Sync Checker — System Architecture
 
-Updated: 2026-12-09 1222 CST
+Updated: 2026-12-25 0737 CST
 
-**Version:** 0.7.1
-**Date:** 2026-12-16
+**Version:** 0.7.2
+**Date:** 2026-12-25
 **Stack:** Python 3.8+ · PyQt6 · Git · PyInstaller
 
 ---
@@ -158,7 +158,7 @@ All background I/O runs in `QThread` subclasses. Signals are automatically marsh
 
 | Thread | Signals emitted | Key git commands |
 |--------|----------------|-----------------|
-| `GitCheckThread` | `result_ready(name, status, ahead, behind, dirty, stash_count, version)` | `fetch --all`, `rev-parse`, `rev-list --count`, `status --porcelain`, `stash list`, `describe --tags` |
+| `GitCheckThread` | `result_ready(name, status, ahead, behind, dirty, stash_count, version, version_tip)` | `fetch --all`, `rev-parse`, `rev-list --count`, `status --porcelain`, `stash list`, `describe --tags`, `log -1` (untagged repos) |
 | `GitSyncThread` | `sync_done(name, success, message)` | `pull --ff-only` |
 | `GitStashSyncThread` | `sync_done(name, success, message)` | `stash`, `pull --ff-only`, `stash pop` |
 | `GitPushThread` | `push_done(success, message)` | `push` |
@@ -203,11 +203,11 @@ MainWindow.start_check()
           git rev-list --count ahead/behind
           git status --porcelain  →  dirty flag
         git stash list             →  stash_count
-        git describe --tags        →  version string
+        git describe --tags        →  version string (last commit date if untagged)
         ↓
         result_ready signal (per repo)
           ↓
-        on_result_ready(name, status, ahead, behind, dirty, stash_count, version)
+        on_result_ready(name, status, ahead, behind, dirty, stash_count, version, version_tip)
           → update row: status badge colour, count label, Sync button state
           → cache in _dirty_state, _last_results
         ↓
@@ -775,7 +775,7 @@ Each path is logged separately with a distinct message string.
 
 ```python
 (name: str, status: str, ahead: int, behind: int,
- dirty: bool, stash_count: int, version: str)
+ dirty: bool, stash_count: int, version: str, version_tip: str)
 ```
 
 ### SyncLogger Entry

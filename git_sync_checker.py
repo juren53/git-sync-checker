@@ -20,7 +20,7 @@ from pyqt_app_info import AppIdentity, gather_info
 from pyqt_app_info.qt import AboutDialog
 from theme_manager import get_theme_registry, get_fusion_palette
 
-__version__ = "0.7.1"
+__version__ = "0.7.2"
 
 
 if getattr(sys, 'frozen', False):
@@ -359,7 +359,7 @@ class SyncLogger:
 
 
 class GitCheckThread(QThread):
-    result_ready = pyqtSignal(str, str, int, int, bool, int, str)  # name, status, ahead, behind, dirty, stash_count, version
+    result_ready = pyqtSignal(str, str, int, int, bool, int, str, str)  # name, status, ahead, behind, dirty, stash_count, version, version_tip
 
     def __init__(self, paths, names):
         super().__init__()
@@ -371,9 +371,8 @@ class GitCheckThread(QThread):
             status, ahead, behind, dirty = check_git_sync(path)
             rc_st, stash_out, _ = run_git_command(path, "stash", "list")
             stash_count = len([l for l in stash_out.splitlines() if l.strip()]) if rc_st == 0 else 0
-            rc_v, tag_out, _ = run_git_command(path, "describe", "--tags", "--abbrev=0")
-            version = tag_out.strip() if rc_v == 0 and tag_out.strip() else "—"
-            self.result_ready.emit(name, status, ahead, behind, dirty, stash_count, version)
+            version, version_tip = get_version_label(path)
+            self.result_ready.emit(name, status, ahead, behind, dirty, stash_count, version, version_tip)
 
 
 class ProjectDiscoveryThread(QThread):
@@ -628,6 +627,19 @@ class RecentGitHubReposThread(QThread):
             for slug in slugs - {""}:
                 clones.setdefault(slug, []).append(os.path.normpath(path))
         return clones
+
+
+def get_version_label(repo_path):
+    """Return (text, tooltip) for the version column: latest tag, else last commit time."""
+    rc, out, _ = run_git_command(repo_path, "describe", "--tags", "--abbrev=0")
+    if rc == 0 and out.strip():
+        return out.strip(), "Latest git tag"
+    rc, out, _ = run_git_command(
+        repo_path, "log", "-1", "--format=%cd", "--date=format-local:%Y-%m-%d-%H%M"
+    )
+    if rc == 0 and out.strip():
+        return out.strip(), "Last commit date (no git tags)"
+    return "—", "No git tags or commits found"
 
 
 def run_git_command(repo_path, *args):
@@ -1975,7 +1987,7 @@ class MainWindow(QMainWindow):
         # On Windows, setStyleSheet() can reset the widget font to the system
         # default instead of inheriting from app.setFont(). Re-apply explicitly.
         version_label.setFont(QApplication.instance().font())
-        version_label.setToolTip("Latest git tag")
+        version_label.setToolTip("Latest git tag, or last commit date if untagged")
 
         status_label = QLabel("⏳ Checking...")
 
@@ -2052,13 +2064,14 @@ class MainWindow(QMainWindow):
         self.git_thread.finished.connect(self.on_finished)
         self.git_thread.start()
 
-    def on_result_ready(self, name, status, ahead, behind, dirty, stash_count, version):
+    def on_result_ready(self, name, status, ahead, behind, dirty, stash_count, version, version_tip):
         row = self.project_widgets.get(name)
         if row is None:
             return
-        self._last_results[name] = (name, status, ahead, behind, dirty, stash_count, version)
+        self._last_results[name] = (name, status, ahead, behind, dirty, stash_count, version, version_tip)
         self._dirty_state[name] = dirty
         row["version"].setText(version)
+        row["version"].setToolTip(version_tip)
 
         row["status"].setToolTip("")
 

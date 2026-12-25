@@ -1,8 +1,13 @@
 # Changelog
 
-Updated: 2026-12-16 0411 CST
+Updated: 2026-12-25 0737 CST
 
 All notable changes to this project will be documented in this file.
+
+## [0.7.2] - 2026-12-25
+
+### Changed
+- **Version column falls back to the last commit date**: projects with no git tag now show the date and time of their last commit (`YYYY-MM-DD-HHMM`, local time) instead of `—`. Hover the value to see whether it is a tag or a commit date.
 
 ## [0.7.1] - 2026-12-16
 
