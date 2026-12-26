@@ -1,8 +1,8 @@
 # Git Sync Checker — System Architecture
 
-Updated: 2026-12-25 0737 CST
+Updated: 2026-12-25 2217 CST
 
-**Version:** 0.7.2
+**Version:** 0.7.3
 **Date:** 2026-12-25
 **Stack:** Python 3.8+ · PyQt6 · Git · PyInstaller
 

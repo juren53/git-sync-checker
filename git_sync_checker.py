@@ -20,7 +20,7 @@ from pyqt_app_info import AppIdentity, gather_info
 from pyqt_app_info.qt import AboutDialog
 from theme_manager import get_theme_registry, get_fusion_palette
 
-__version__ = "0.7.2"
+__version__ = "0.7.3"
 
 
 if getattr(sys, 'frozen', False):
@@ -70,6 +70,26 @@ def _load_doc_with_fallback(local_path, github_url, doc_name):
         f"**Local:** {local_err}\n\n**GitHub:** {github_err}\n",
         None,
     )
+
+
+def run_git_command(repo_path, *args):
+    try:
+        kwargs = {}
+        if sys.platform.startswith("win"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        result = subprocess.run(
+            ["git", *args],
+            cwd=repo_path,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            **kwargs
+        )
+        return result.returncode, result.stdout.strip(), result.stderr.strip()
+    except Exception as e:
+        return -1, "", str(e)
 
 
 def load_projects():
@@ -261,17 +281,34 @@ def _github_push_times():
         return {}
 
 
+def _repo_name(path):
+    """Repo name from the origin URL (same on every machine), else the folder name."""
+    folder = os.path.basename(path.rstrip("/" + os.sep))
+    rc, url, _ = run_git_command(path, "remote", "get-url", "origin")
+    if rc != 0:
+        return folder
+    # Covers https, ssh (host:owner/repo) and local-path remotes on any host.
+    tail = url.strip().replace("\\", "/").rstrip("/")
+    tail = tail.removesuffix(".git").rstrip("/")
+    return tail.replace(":", "/").rsplit("/", 1)[-1] or folder
+
+
 def _unique_names(paths):
-    """Display names: basename, or parent/basename where basenames collide."""
-    bases = [os.path.basename(p.rstrip(os.sep)) for p in paths]
+    """Display names: the origin repo name, plus the local folder where names collide.
+
+    Names key the project rows, so they must be distinct: "repo (parent/folder)",
+    or "repo (full path)" if even that is shared.
+    """
+    repos = [_repo_name(p) for p in paths]
     names = []
-    for p, b in zip(paths, bases):
-        if bases.count(b) > 1:
-            parent = os.path.basename(os.path.dirname(p.rstrip(os.sep)))
-            names.append(f"{parent}/{b}")
+    for p, r in zip(paths, repos):
+        if repos.count(r) > 1:
+            parent, folder = os.path.split(p.rstrip("/" + os.sep))
+            names.append(f"{r} ({os.path.basename(parent)}/{folder})")
         else:
-            names.append(b)
-    return names
+            names.append(r)
+    return [f"{r} ({p})" if names.count(n) > 1 else n
+            for p, r, n in zip(paths, repos, names)]
 
 
 def build_recent_project_list(prefs):
@@ -640,26 +677,6 @@ def get_version_label(repo_path):
     if rc == 0 and out.strip():
         return out.strip(), "Last commit date (no git tags)"
     return "—", "No git tags or commits found"
-
-
-def run_git_command(repo_path, *args):
-    try:
-        kwargs = {}
-        if sys.platform.startswith("win"):
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        result = subprocess.run(
-            ["git", *args],
-            cwd=repo_path,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            **kwargs
-        )
-        return result.returncode, result.stdout.strip(), result.stderr.strip()
-    except Exception as e:
-        return -1, "", str(e)
 
 
 def check_git_sync(repo_path):

@@ -1,8 +1,13 @@
 # Changelog
 
-Updated: 2026-12-25 0737 CST
+Updated: 2026-12-25 2217 CST
 
 All notable changes to this project will be documented in this file.
+
+## [0.7.3] - 2026-12-25
+
+### Changed
+- **Project names come from the origin repo**: column 1 now shows the repo name from the `origin` URL instead of the local folder name, so a repo has the same name on every computer. Repos with no `origin` still show the folder name. Several clones of one repo are shown as `repo (parent/folder)`. Hover a name to see its local path. Sync history entries recorded earlier keep the old names.
 
 ## [0.7.2] - 2026-12-25
 

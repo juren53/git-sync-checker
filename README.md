@@ -1,6 +1,6 @@
 # Git Sync Checker (GSC)
 
-Updated: 2026-12-23 1241 CST
+Updated: 2026-12-25 2217 CST
 
 A PyQt6 desktop application that monitors whether your local git repositories are in sync with their remotes. Add any number of projects, see at a glance which ones need attention, and sync them with a single click.
 
@@ -101,7 +101,7 @@ git-sync-checker                  # compiled binary
 
 *New in v0.7.0.*
 
-By default (**Most recently active** mode) GSC scans `~/Projects` for git repos that have a remote and shows the 15 most recently active, newest first. A repo's activity is the newest commit across its local branches and remote-tracking refs, and, when the GitHub CLI (`gh`) is available, its last GitHub push, so work pushed from another machine surfaces here too. The list is rebuilt on launch and on every refresh. Hover a project name to see its path and last-activity time.
+By default (**Most recently active** mode) GSC scans `~/Projects` for git repos that have a remote and shows the 15 most recently active, newest first. A repo's activity is the newest commit across its local branches and remote-tracking refs, and, when the GitHub CLI (`gh`) is available, its last GitHub push, so work pushed from another machine surfaces here too. The list is rebuilt on launch and on every refresh. Projects are named after their `origin` repo, not the local folder, so names match across computers; several clones of one repo are shown as `repo (parent/folder)`. Hover a project name to see its path and last-activity time.
 
 Change the number of projects, the scan folders, or switch to a hand-maintained **Manual list** in **Edit > Preferences**.
 
