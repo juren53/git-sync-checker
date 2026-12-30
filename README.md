@@ -161,11 +161,18 @@ The [`trouble-shooting/`](trouble-shooting/) folder holds worked examples: Claud
 |----------|---------------|
 | [Git divergence](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-2026-12-11.md) | Local and remote each have commits the other lacks |
 | [Git divergence, with prevention](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-With-Prevention-2026-12-11.md) | The same divergence, plus how to avoid it |
+| [Git divergence, Sync button limits](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-Sync-Button-Limits-2026-12-27.md) | Diverged, and why GSC's Sync button (`--ff-only`) can't fix it |
+| [Git divergence, several machines](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-Multi-Machine-2026-12-29.md) | One local commit, many remote; how to spot likely conflicts before rebasing |
+| [Unrelated histories after a rewrite](trouble-shooting/REPORT-ANALYSIS_GSC-Unrelated-Histories-After-Rewrite-2026-12-13.md) | Diverged with no shared commits because the remote history was rewritten |
+| [Unrelated histories, verify before reset](trouble-shooting/REPORT-ANALYSIS_GSC-Unrelated-Histories-Verify-Before-Reset-2026-12-13.md) | The same problem, plus how to check for and rescue local-only commits |
 | [Dirty and behind, overlapping draft](trouble-shooting/REPORT-ANALYSIS_GSC-Dirty-Behind-Overlapping-Draft-2026-12-11.md) | Uncommitted changes plus incoming commits that contain the same work |
+| [Behind, plus uncommitted deletions](trouble-shooting/REPORT-ANALYSIS_GSC-Behind-Plus-Uncommitted-Deletions-2026-12-29.md) | Incoming commits, plus tracked files deleted from disk |
+| [Behind, plus untracked `.env`](trouble-shooting/REPORT-ANALYSIS_GSC-Behind-Plus-Untracked-Env-2026-12-13.md) | Incoming commits, plus a secrets file missing from `.gitignore` |
 | [Uncommitted file edit](trouble-shooting/REPORT-ANALYSIS_GSC-Uncommitted-File-Edit-2026-12-11.md) | A tracked file edited but not committed |
 | [Untracked temp folder: screenshot](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Temp-Screenshot-2026-12-11.md) | ⚠ caused by an untracked `temp/` holding a scratch screenshot |
 | [Untracked temp folder: duplicate file](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Temp-Duplicate-File-2026-12-11.md) | ⚠ caused by an untracked `temp/` holding a copy of a committed file |
 | [Untracked stale output file](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Stale-Output-File-2026-12-11.md) | ⚠ caused by an old, untracked copy of terminal output |
+| [Untracked working files in `tmp/`](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Working-Files-In-Tmp-2026-12-29.md) | ⚠ caused by a mix of files to delete, ignore or commit |
 | [Branch with no upstream](trouble-shooting/REPORT-ANALYSIS_GSC-Branch-No-Upstream-2026-12-11.md) | Error because the current branch has never been pushed |
 
 Files are named by the structured convention `REPORT-ANALYSIS_GSC-<Condition>-<YYYY-MM-DD>.md`.
