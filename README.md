@@ -164,13 +164,18 @@ The [`trouble-shooting/`](trouble-shooting/) folder holds worked examples: Claud
 | [Git divergence, Sync button limits](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-Sync-Button-Limits-2026-12-27.md) | Diverged, and why GSC's Sync button (`--ff-only`) can't fix it |
 | [Git divergence, several machines](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-Multi-Machine-2026-12-29.md) | One local commit, many remote; how to spot likely conflicts before rebasing |
 | [Git divergence, review before push](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-Review-Before-Push-2026-12-19.md) | Diverged, with a local commit that may hold files you don't want to publish |
+| [Git divergence, shown as Behind](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-Shown-As-Behind-2026-12-30.md) | GSC says "Behind", but the branch is both ahead and behind |
+| [Git divergence, after a PR merge](trouble-shooting/REPORT-ANALYSIS_GSC-Git-Divergence-After-PR-Merge-2026-12-30.md) | A PR was merged on GitHub, then a local commit was made without pulling first |
 | [Unrelated histories after a rewrite](trouble-shooting/REPORT-ANALYSIS_GSC-Unrelated-Histories-After-Rewrite-2026-12-13.md) | Diverged with no shared commits because the remote history was rewritten |
 | [Unrelated histories, verify before reset](trouble-shooting/REPORT-ANALYSIS_GSC-Unrelated-Histories-Verify-Before-Reset-2026-12-13.md) | The same problem, plus how to check for and rescue local-only commits |
 | [Dirty and behind, overlapping draft](trouble-shooting/REPORT-ANALYSIS_GSC-Dirty-Behind-Overlapping-Draft-2026-12-11.md) | Uncommitted changes plus incoming commits that contain the same work |
 | [Behind, plus uncommitted deletions](trouble-shooting/REPORT-ANALYSIS_GSC-Behind-Plus-Uncommitted-Deletions-2026-12-29.md) | Incoming commits, plus tracked files deleted from disk |
 | [Behind, plus untracked `.env`](trouble-shooting/REPORT-ANALYSIS_GSC-Behind-Plus-Untracked-Env-2026-12-13.md) | Incoming commits, plus a secrets file missing from `.gitignore` |
+| [Behind, plus untracked files](trouble-shooting/REPORT-ANALYSIS_GSC-Behind-Plus-Untracked-Files-2026-12-30.md) | Incoming commits, plus unrelated untracked files |
+| [Behind, but local looks in sync](trouble-shooting/REPORT-ANALYSIS_GSC-Behind-But-Local-Looks-In-Sync-2026-12-30.md) | GSC says "Behind", but local git looks up to date because it hasn't fetched |
 | [Uncommitted file edit](trouble-shooting/REPORT-ANALYSIS_GSC-Uncommitted-File-Edit-2026-12-11.md) | A tracked file edited but not committed |
 | [In sync, plus uncommitted notes](trouble-shooting/REPORT-ANALYSIS_GSC-In-Sync-Plus-Uncommitted-Notes-2026-12-19.md) | ⚠ caused by a new file and a related edit that belong in one commit |
+| [In sync, plus uncommitted deletion](trouble-shooting/REPORT-ANALYSIS_GSC-In-Sync-Plus-Uncommitted-Deletion-2026-12-30.md) | ⚠ caused by a tracked file deleted but not committed |
 | [Untracked temp folder: screenshot](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Temp-Screenshot-2026-12-11.md) | ⚠ caused by an untracked `temp/` holding a scratch screenshot |
 | [Untracked temp folder: duplicate file](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Temp-Duplicate-File-2026-12-11.md) | ⚠ caused by an untracked `temp/` holding a copy of a committed file |
 | [Untracked stale output file](trouble-shooting/REPORT-ANALYSIS_GSC-Untracked-Stale-Output-File-2026-12-11.md) | ⚠ caused by an old, untracked copy of terminal output |
